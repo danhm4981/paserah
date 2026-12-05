@@ -13,6 +13,7 @@ if (!$current_user_id) {
 }
 
 $medications = [];
+$schedules = []; // جرعات كل دواء: [medication_id => [جرعة, جرعة, ...]]
 $error = "";
 
 try {
@@ -56,13 +57,45 @@ try {
         }
     }
 
-    // جلب أدوية المريض المرتبط بالجلسة الحالية فقط
+    // أدوية المريض الحالي فقط
     $stmt = $pdo->prepare("SELECT * FROM medications WHERE user_id = ? ORDER BY medication_id DESC");
     $stmt->execute([$current_user_id]);
     $medications = $stmt->fetchAll();
 
+    // جرعات هذه الأدوية (استعلام منفصل حتى لا تتكرر بطاقة الدواء إذا له أكثر من جرعة)
+    $stmt = $pdo->prepare("
+        SELECT ds.medication_id, ds.dose_amount, ds.dose_unit,
+               ds.dosage_time, ds.start_date, ds.end_date
+        FROM dosage_schedules ds
+        JOIN medications m ON m.medication_id = ds.medication_id
+        WHERE m.user_id = ?
+        ORDER BY ds.start_date, ds.dosage_time
+    ");
+    $stmt->execute([$current_user_id]);
+
+    foreach ($stmt->fetchAll() as $row) {
+        $schedules[$row['medication_id']][] = $row;
+    }
+
 } catch (PDOException $e) {
+    error_log($e->getMessage());
     $error = "حدث خطأ أثناء معالجة البيانات، حاول مرة أخرى لاحقاً.";
+}
+
+function e($value)
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+// رابط صورة الدواء من مجلد uploads (يدعم الأسماء العربية والمسافات)
+function image_url($image)
+{
+    if (empty($image)) {
+        return '';
+    }
+    // نأخذ اسم الملف فقط حتى لو كان المخزن "uploads/اسم الملف"
+    $file = preg_replace('#^.*[/\\\\]#', '', $image);
+    return 'uploads/' . rawurlencode($file);
 }
 
 include __DIR__ . '/includes/header.php';
@@ -101,6 +134,7 @@ include __DIR__ . '/includes/header.php';
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 20px;
+            align-items: start;
         }
         .med-card {
             background: white;
@@ -113,10 +147,35 @@ include __DIR__ . '/includes/header.php';
             color: var(--text-color, #2b3e42);
             margin-bottom: 10px;
         }
+        .med-image,
+        .med-no-image {
+            width: 100%;
+            height: 170px;
+            border-radius: 10px;
+            background: #f3f7f8;
+            margin-bottom: 15px;
+        }
+        .med-image {
+            display: block;
+            object-fit: contain;
+        }
+        .med-no-image {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-muted, #557075);
+            font-size: 14px;
+        }
         .med-info {
             color: var(--text-muted, #557075);
             font-size: 14px;
             margin-bottom: 6px;
+        }
+        .dose-box {
+            margin-top: 12px;
+            padding: 12px;
+            border: 1px solid var(--border-color, #d5e0e2);
+            border-radius: 10px;
         }
         .empty-notice {
             background: white;
@@ -170,33 +229,60 @@ include __DIR__ . '/includes/header.php';
 
             <div class="meds-grid">
                 <?php if ($error): ?>
-                    <div class="empty-notice"><p><?= htmlspecialchars($error) ?></p></div>
+                    <div class="empty-notice"><p><?= e($error) ?></p></div>
 
                 <?php elseif (!empty($medications)): ?>
                     <?php foreach ($medications as $med): ?>
+                        <?php
+                        $med_id = (int) $med['medication_id'];
+                        $image = image_url($med['medication_image'] ?? '');
+                        ?>
                         <div class="med-card">
-                            <h3>💊 <?= htmlspecialchars($med['medication_name']) ?></h3>
-                            <p class="med-info"><strong>الشكل:</strong> <?= htmlspecialchars($med['medication_shape'] ?? '') ?></p>
-                            <p class="med-info"><strong>اللون:</strong> <?= htmlspecialchars($med['medication_color'] ?? '') ?></p>
+                            <?php if ($image): ?>
+                                <img class="med-image" src="<?= e($image) ?>" alt="<?= e($med['medication_name']) ?>">
+                            <?php else: ?>
+                                <div class="med-no-image">لا توجد صورة</div>
+                            <?php endif; ?>
+
+                            <h3>💊 <?= e($med['medication_name']) ?></h3>
+                            <p class="med-info"><strong>الشكل:</strong> <?= e($med['medication_shape'] ?? '') ?></p>
+                            <p class="med-info"><strong>اللون:</strong> <?= e($med['medication_color'] ?? '') ?></p>
                             <?php if (!empty($med['medication_description'])): ?>
-                                <p class="med-info"><strong>ملاحظات:</strong> <?= htmlspecialchars($med['medication_description']) ?></p>
+                                <p class="med-info"><strong>ملاحظات:</strong> <?= e($med['medication_description']) ?></p>
+                            <?php endif; ?>
+
+                            <?php if (empty($schedules[$med_id])): ?>
+                                <p class="med-info">لا توجد جرعات مسجلة لهذا الدواء.</p>
+                            <?php else: ?>
+                                <?php foreach ($schedules[$med_id] as $dose): ?>
+                                    <?php
+                                    $end = $dose['end_date'];
+                                    $end_text = (empty($end) || $end === '0000-00-00') ? 'مفتوح' : $end;
+                                    ?>
+                                    <div class="dose-box">
+                                        <p class="med-info"><strong>الجرعة:</strong> <?= e($dose['dose_amount'] . ' ' . $dose['dose_unit']) ?></p>
+                                        <p class="med-info"><strong>الوقت:</strong> <?= e(date('h:i A', strtotime($dose['dosage_time']))) ?></p>
+                                        <p class="med-info"><strong>من:</strong> <?= e($dose['start_date']) ?></p>
+                                        <p class="med-info"><strong>إلى:</strong> <?= e($end_text) ?></p>
+                                    </div>
+                                <?php endforeach; ?>
                             <?php endif; ?>
 
                             <div class="med-actions">
-                                <button type="button" onclick="toggleEdit(<?= (int)$med['medication_id'] ?>)">تعديل</button>
+                                <button type="button" onclick="toggleEdit(<?= $med_id ?>)">تعديل</button>
 
                                 <form method="POST" onsubmit="return confirm('متأكد من الحذف؟');">
-                                    <input type="hidden" name="medication_id" value="<?= (int)$med['medication_id'] ?>">
+                                    <input type="hidden" name="medication_id" value="<?= $med_id ?>">
                                     <button type="submit" name="delete_medicine">حذف</button>
                                 </form>
                             </div>
 
-                            <form method="POST" class="edit-form" id="edit-<?= (int)$med['medication_id'] ?>">
-                                <input type="hidden" name="medication_id" value="<?= (int)$med['medication_id'] ?>">
-                                <input type="text" name="medication_name" value="<?= htmlspecialchars($med['medication_name']) ?>" placeholder="اسم الدواء" required>
-                                <input type="text" name="medication_shape" value="<?= htmlspecialchars($med['medication_shape'] ?? '') ?>" placeholder="الشكل" required>
-                                <input type="text" name="medication_color" value="<?= htmlspecialchars($med['medication_color'] ?? '') ?>" placeholder="اللون">
-                                <input type="text" name="medication_description" value="<?= htmlspecialchars($med['medication_description'] ?? '') ?>" placeholder="ملاحظات">
+                            <form method="POST" class="edit-form" id="edit-<?= $med_id ?>">
+                                <input type="hidden" name="medication_id" value="<?= $med_id ?>">
+                                <input type="text" name="medication_name" value="<?= e($med['medication_name']) ?>" placeholder="اسم الدواء" required>
+                                <input type="text" name="medication_shape" value="<?= e($med['medication_shape'] ?? '') ?>" placeholder="الشكل" required>
+                                <input type="text" name="medication_color" value="<?= e($med['medication_color'] ?? '') ?>" placeholder="اللون">
+                                <input type="text" name="medication_description" value="<?= e($med['medication_description'] ?? '') ?>" placeholder="ملاحظات">
                                 <button type="submit" name="update_medicine">حفظ التعديل</button>
                             </form>
                         </div>
