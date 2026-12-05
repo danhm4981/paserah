@@ -6,13 +6,10 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/db.php';
-
-// يجب أن يكون المستخدم مسجل دخول وحسابه مريض
 if (!isset($_SESSION['user_id']) || ($_SESSION['account_type'] ?? '') !== 'patient') {
     header('Location: login.php');
     exit;
 }
-
 $patient_id = (int) $_SESSION['user_id'];
 $today = date('Y-m-d');
 
@@ -62,12 +59,10 @@ try {
     $stmt->execute([$patient_id]);
     $link_requests = $stmt->fetchAll();
 
-    // عدد أدويتي
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM medications WHERE user_id = ?");
     $stmt->execute([$patient_id]);
     $total_meds = (int) $stmt->fetchColumn();
 
-    // جرعات اليوم
     $stmt = $pdo->prepare("
         SELECT ds.schedule_id, m.medication_name,
                ds.dose_amount, ds.dose_unit, ds.dosage_time, ds.status,
@@ -88,13 +83,13 @@ try {
     $error = 'تعذر تحميل البيانات، حاول مرة أخرى.';
 }
 
-// الإحصائيات تُحسب من قائمة جرعات اليوم
 $today_doses   = count($doses);
 $taken_doses   = count(array_filter($doses, fn($d) => $d['status'] === 'taken'));
 $pending_doses = $today_doses - $taken_doses;
 
 include __DIR__ . '/includes/header.php';
 ?>
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -134,7 +129,6 @@ include __DIR__ . '/includes/header.php';
             margin-bottom: 20px;
         }
 
-        /* طلبات الربط */
         .requests-box {
             background: var(--white);
             padding: 20px;
@@ -164,7 +158,6 @@ include __DIR__ . '/includes/header.php';
         .btn-accept { background: var(--primary-color); }
         .btn-reject { background: #b42318; }
 
-        /* الإحصائيات */
         .stats-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -187,7 +180,6 @@ include __DIR__ . '/includes/header.php';
             font-size: 14px;
         }
 
-        /* الجرعات */
         .doses-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
