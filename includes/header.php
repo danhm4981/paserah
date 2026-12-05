@@ -3,13 +3,12 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-
 $hdr_logged_in = isset($_SESSION['user_id']);
 $hdr_account_type = $_SESSION['account_type'] ?? ($_SESSION['user_type'] ?? '');
 
 $hdr_profile_url = ($hdr_account_type === 'dependent')
-    ? '/danah/GProject/paserah/dependent/dep-profile.php'
-    : '/danah/GProject/paserah/profile.php';
+    ? '/dependent/dep-profile.php'
+    : '/profile.php';
 ?>
 <!DOCTYPE html>
 <head>
@@ -29,14 +28,14 @@ $hdr_profile_url = ($hdr_account_type === 'dependent')
             padding: 0;
             font-family: 'Tajawal', sans-serif;
         }
-            body {
+
+        body {
             background-color: var(--bg-light);
             color: var(--text-color);
             line-height: 1.6;
             direction: rtl;
         }
-      
-        
+
         header {
             background-color: var(--white);
             padding: 15px 5%;
@@ -128,17 +127,17 @@ $hdr_profile_url = ($hdr_account_type === 'dependent')
             transform: translateY(-1px);
         }
     </style>
-   <header>
+    <header>
         <nav>
             <div class="logo">
-                           <img src="/danah/GProject/paserah/logo.png" alt="شعار بصيرة" style="height: 45px; width: auto; object-fit: contain;">
+                <img src="/logo.png" alt="شعار بصيرة" style="height: 45px; width: auto; object-fit: contain;">
                 <span>بصيرة</span>
             </div>
             <ul class="nav-links">
-           <a href="/danah/GProject/paserah/index.php">الرئيسية</a>
-           <a href="/danah/GProject/paserah/about.php">عن بصيرة</a>
-           <a href="/danah/GProject/paserah/index.php#features">المميزات</a>
-        <a href="/danah/GProject/paserah/contact.php">تواصل معنا</a>
+                <a href="/index.php">الرئيسية</a>
+                <a href="/about.php">عن بصيرة</a>
+                <a href="/index.php#features">المميزات</a>
+                <a href="/contact.php">تواصل معنا</a>
             </ul>
             <div class="buttons">
                 <?php if ($hdr_logged_in): ?>
@@ -153,8 +152,8 @@ $hdr_profile_url = ($hdr_account_type === 'dependent')
                         </svg>
                     </a>
                 <?php else: ?>
-                    <a href="/danah/GProject/paserah/register.php" class="btn btn-outline">إنشاء حساب</a>
-                    <a href="/danah/GProject/paserah/login.php" class="btn btn-primary">تسجيل الدخول</a>
+                    <a href="/register.php" class="btn btn-outline">إنشاء حساب</a>
+                    <a href="/login.php" class="btn btn-primary">تسجيل الدخول</a>
                 <?php endif; ?>
             </div>
         </nav>
